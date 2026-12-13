@@ -1,11 +1,51 @@
-// The Sunken Atlas — make.fun best-maze-game entry hand-in.
-// The game is this directory's game/ folder: plain static files a desktop
-// browser loads offline (game/index.html and its ES modules, no library,
-// no network request). This program copies game/ and screenshots/ into the
-// output directory and writes dossier.json with buildDossier from
-// vendor/makefun-game.ts. Node 22, standard library only, deterministic:
-// both grader runs write the same bytes. Outside the grader's container,
-// MAKEFUN_OUTPUT_DIR stands in for /output.
+// THE SUNKEN ATLAS II — 12-chart campaign, 4 drowned realms, filling ink chart,
+// bronze/silver/gold key-gates, portal rings, ghost replay, chalk marks, echo hints,
+// 5-state ink wardens, currents+sluices, flares, codex, 12 achievements, daily seed,
+// timed+counted par runs. (Node 22, standard library only: this program copies game/ and
+// screenshots/ from beside this file to /output and writes /output/dossier.json with the
+// vendored make.fun library. The game is plain static files a desktop browser loads
+// offline — game/index.html plus ES modules under game/src/, no library, no network.)
+//
+// You are a cartographer re-inking a drowned city street by street, guided by Mara the
+// Tide-Archivist. The visible maze is carved fresh per chart by five seeded algorithms
+// (recursive backtracker, Prim, Kruskal, Wilson, recursive division) across 4 realms —
+// Glass Shallows, Inkworks, Drowned Furnaces, Cartographer's Abyss — 3 charts each, 12 in
+// all, on a campaign map with nodes, stars and locks, plus a Daily Seed chart and a Free
+// Chart mode with any custom seed. The gold way-out gate is marked with a beacon column,
+// an edge arrow, a compass needle and a live distance readout. A parchment ink chart in
+// the sidebar fills in as you explore, while the main view has lantern fog-of-war
+// (parchment-and-ink haze, explored streets dimming into memory). Every run is timed and
+// step-counted against par time/par steps, scored, and star-rated 1-3.
+//
+// Systems, all playable: bronze/silver/gold keys with matching barred key-gates placed
+// along the solution (keys always reachable first); paired animated portal rings;
+// currents that push you and sluice gates that open/shut on a tide-timer with lamps;
+// crumbling bridges that crack, drop you, and regrow; chalk marks (C) shown on the
+// chart; echo hints (E, limited charges) drawing a fading dotted path to the way-out;
+// flares (F) that burst-reveal the chart and stun/scatter wardens; sprint with stamina
+// (Shift); hearts/health with knockback and wash-back respawn; compass roses, ink and
+// relic collectibles; ghost replay — your best run is recorded and races you on retry;
+// ink-blot wardens with 5 readable AI states (patrol/chase/search/stunned/flee, labelled
+// above each warden, BFS pathfinding, line-of-sight); Mara's contextual dialogue; a codex
+// panel (creatures/items/hazards/realms); 12 achievements with unlock toasts; lifetime
+// stats and accessibility options (high-contrast fog, reduce motion, key remapping);
+// pause/help overlay; victory breakdown (time/steps/charted/collectibles/stars) with
+// next-chart flow; synthesized WebAudio SFX and ambient tide-organ music with toggle;
+// click-to-move A* pathfinding alongside WASD/arrows; progress, stars, ghosts,
+// achievements and options saved in localStorage.
+//
+// Architecture (game/src/): main.js state machine + simulation + input + deterministic
+// screenshot staging (?shot=map|play|action|victory); maze.js five generators + feature
+// placement + BFS/A*; entities.js warden AI + ghost replay; render.js textured
+// stone/water tiles, torches, fog, HUD, minimap; screens.js campaign map, victory,
+// codex/achievements/stats/help; data.js realms/charts/codex/achievements/dialogue;
+// ui.js vector iconography and panels; particles.js; audio.js synth; save.js; rng.js.
+// Screenshots: 1 campaign map cover, 2 deep-chart play, 3 ghost/echo/chalk action with
+// achievement toast, 4 victory breakdown with codex.
+//
+// Serve it locally with `node serve.ts`, then open http://localhost:8080.
+// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
+//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';

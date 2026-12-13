@@ -1,66 +1,87 @@
-// Seeded random numbers and small numeric helpers. Every maze, doodle and
-// placement in the game draws from one of these streams, so a seed always
-// charts the same drowned world.
+// rng.js — deterministic seeded randomness for The Sunken Atlas II.
+// Every chart, daily seed and free chart is reproducible from its seed string:
+// the same seed always drowns the same streets in the same order.
 
-/** A mulberry32 stream: tiny, fast, and identical in every browser. */
-export function makeRng(seed) {
-  let state = (seed >>> 0) || 0x9e3779b9;
-  function next() {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  }
-  return {
-    next,
-    range(lo, hi) { return lo + next() * (hi - lo); },
-    int(lo, hi) { return lo + Math.floor(next() * (hi - lo + 1)); },
-    chance(p) { return next() < p; },
-    pick(list) { return list[Math.floor(next() * list.length)]; },
-    shuffle(list) {
-      const copy = list.slice();
-      for (let i = copy.length - 1; i > 0; i -= 1) {
-        const j = Math.floor(next() * (i + 1));
-        const tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp;
-      }
-      return copy;
-    },
-  };
-}
-
-/** Hash a string seed ("atlas", a depth number) into a 32-bit integer. */
-export function hashSeed(text) {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
+/** FNV-1a hash of a string, returned as an unsigned 32-bit integer. */
+export function hashString(str) {
+  let h = 0x811c9dc5;
+  const s = String(str);
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
   }
   return h >>> 0;
 }
 
+/** SplitMix32: small, fast, well-distributed seeded generator. */
+export class Rng {
+  constructor(seed) {
+    this.state = (typeof seed === 'number' ? seed : hashString(seed)) >>> 0;
+    if (this.state === 0) this.state = 0x9e3779b9;
+  }
+  nextUint() {
+    this.state = (this.state + 0x9e3779b9) >>> 0;
+    let z = this.state;
+    z = Math.imul(z ^ (z >>> 16), 0x21f0aaad);
+    z = Math.imul(z ^ (z >>> 15), 0x735a2d97);
+    return (z ^ (z >>> 15)) >>> 0;
+  }
+  /** Float in [0, 1). */
+  next() { return this.nextUint() / 4294967296; }
+  /** Float in [min, max). */
+  range(min, max) { return min + this.next() * (max - min); }
+  /** Integer in [min, max] inclusive. */
+  int(min, max) { return min + Math.floor(this.next() * (max - min + 1)); }
+  /** True with probability p. */
+  chance(p) { return this.next() < p; }
+  pick(arr) { return arr[Math.floor(this.next() * arr.length)]; }
+  shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(this.next() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+}
+
+/**
+ * Stable per-tile hash in [0,1): texture variation that never flickers
+ * between frames because it depends only on coordinates and chart seed.
+ */
+export function tileHash(x, y, salt = 0) {
+  let h = Math.imul(x + 1, 0x27d4eb2d) ^ Math.imul(y + 1, 0x165667b1) ^ Math.imul(salt + 7, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h ^= h >>> 13;
+  return ((h >>> 0) % 10000) / 10000;
+}
+
+/** Today's daily-seed string, e.g. "daily-2026-12-13". */
+export function dailySeedString(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `daily-${y}-${m}-${d}`;
+}
+
+/** Clamp / lerp helpers shared by simulation and rendering. */
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const dist2 = (ax, ay, bx, by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by);
 export const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 
-/** Ease a value toward a target with frame-rate independent smoothing. */
-export function damp(current, target, rate, dt) {
-  return lerp(current, target, 1 - Math.exp(-rate * dt));
-}
-
-/** Seconds as m:ss.t, the way the chart-room clock reads. */
+/** Format seconds as m:ss.t for the run clock. */
 export function formatTime(seconds) {
-  const s = Math.max(0, seconds);
-  const m = Math.floor(s / 60);
-  const rest = s - m * 60;
-  const whole = Math.floor(rest);
-  const tenth = Math.floor((rest - whole) * 10);
-  return m + ':' + String(whole).padStart(2, '0') + '.' + tenth;
+  if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
+  const m = Math.floor(seconds / 60);
+  const s = seconds - m * 60;
+  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
 }
 
-/** Seconds as m:ss, for par times and best times. */
+/** Format seconds as m:ss for par times and breakdowns. */
 export function formatClock(seconds) {
-  const s = Math.max(0, Math.round(seconds));
-  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds - m * 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
